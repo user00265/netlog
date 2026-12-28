@@ -6,6 +6,12 @@
     "docker:pinDigests"
   ],
   "dependencyDashboard": false,
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "docker-compose": {
+    "enabled": false
+  },
   "packageRules": [
     {
       "description": "Automerge patch-level Go/npm bumps. Gated by CI only when Renovate's PRs actually run it (a RENOVATE_TOKEN PAT) AND `just check` is a required status check on master; otherwise they merge untested.",
