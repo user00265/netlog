@@ -6,6 +6,7 @@
     "docker:pinDigests"
   ],
   "dependencyDashboard": false,
+  "prHourlyLimit": 0,
   "postUpdateOptions": [
     "gomodTidy"
   ],
