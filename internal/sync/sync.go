@@ -416,55 +416,73 @@ func (s *Service) applyCheckin(ctx context.Context, user models.User, ch Change)
 
 	var result models.CheckIn
 	if isNew {
-		seq := in.Seq
-		if seq <= 0 {
-			if seq, err = s.store.NextCheckinSeq(ctx, net.ID); err != nil {
-				return failed(ch, "assign sequence")
-			}
-		}
-		checkedAt := in.CheckedInAt
-		if _, perr := models.ParseTime(checkedAt); perr != nil {
-			// Don't trust a client-supplied timestamp we can't parse.
-			checkedAt = now
-		}
-		result = models.CheckIn{
-			ID:          in.ID,
-			NetID:       net.ID,
-			Callsign:    callsign,
-			Nickname:    nickname,
-			HasTraffic:  in.HasTraffic,
-			ShortTime:   in.ShortTime,
-			Notes:       notes,
-			Seq:         seq,
-			CheckedInAt: checkedAt,
-			CreatedBy:   &user.ID,
-			CreatedAt:   now,
-			UpdatedAt:   now,
-		}
-		if err := s.store.CreateCheckin(ctx, result); err != nil {
-			return failed(ch, "create checkin")
+		var res Result
+		result, res = s.createCheckin(ctx, user, net.ID, in, callsign, nickname, notes, now, ch)
+		if res.Status != "" {
+			return res
 		}
 	} else {
-		existing.Callsign = callsign
-		existing.Nickname = nickname
-		existing.HasTraffic = in.HasTraffic
-		existing.ShortTime = in.ShortTime
-		existing.Notes = notes
-		if in.Seq > 0 {
-			existing.Seq = in.Seq
+		var res Result
+		result, res = s.updateCheckin(ctx, existing, in, callsign, nickname, notes, now, ch)
+		if res.Status != "" {
+			return res
 		}
-		if _, perr := models.ParseTime(in.CheckedInAt); perr == nil {
-			existing.CheckedInAt = in.CheckedInAt
-		}
-		existing.UpdatedAt = now
-		if err := s.store.UpdateCheckin(ctx, existing); err != nil {
-			return failed(ch, "update checkin")
-		}
-		result = existing
 	}
 
 	s.enrich(callsign)
 	return Result{ID: ch.ID, Entity: ch.Entity, Status: StatusApplied, CheckIn: &result}
+}
+
+func (s *Service) createCheckin(ctx context.Context, user models.User, netID string, in models.CheckIn, callsign, nickname, notes, now string, ch Change) (models.CheckIn, Result) {
+	seq := in.Seq
+	if seq <= 0 {
+		var err error
+		if seq, err = s.store.NextCheckinSeq(ctx, netID); err != nil {
+			return models.CheckIn{}, failed(ch, "assign sequence")
+		}
+	}
+	checkedAt := in.CheckedInAt
+	if _, perr := models.ParseTime(checkedAt); perr != nil {
+		// Don't trust a client-supplied timestamp we can't parse.
+		checkedAt = now
+	}
+	result := models.CheckIn{
+		ID:          in.ID,
+		NetID:       netID,
+		Callsign:    callsign,
+		Nickname:    nickname,
+		HasTraffic:  in.HasTraffic,
+		ShortTime:   in.ShortTime,
+		Notes:       notes,
+		Seq:         seq,
+		CheckedInAt: checkedAt,
+		CreatedBy:   &user.ID,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := s.store.CreateCheckin(ctx, result); err != nil {
+		return models.CheckIn{}, failed(ch, "create checkin")
+	}
+	return result, Result{}
+}
+
+func (s *Service) updateCheckin(ctx context.Context, existing, in models.CheckIn, callsign, nickname, notes, now string, ch Change) (models.CheckIn, Result) {
+	existing.Callsign = callsign
+	existing.Nickname = nickname
+	existing.HasTraffic = in.HasTraffic
+	existing.ShortTime = in.ShortTime
+	existing.Notes = notes
+	if in.Seq > 0 {
+		existing.Seq = in.Seq
+	}
+	if _, perr := models.ParseTime(in.CheckedInAt); perr == nil {
+		existing.CheckedInAt = in.CheckedInAt
+	}
+	existing.UpdatedAt = now
+	if err := s.store.UpdateCheckin(ctx, existing); err != nil {
+		return models.CheckIn{}, failed(ch, "update checkin")
+	}
+	return existing, Result{}
 }
 
 // enrich fires a background callbook/DXCC lookup so the check-in's flag and
